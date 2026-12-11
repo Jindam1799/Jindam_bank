@@ -34,6 +34,12 @@ const stockIcon = (st, cls = 'gi') =>
   `<svg class="${cls}" viewBox="0 0 48 48" style="--c:${st.color || '#FF8FB3'}"><use href="#g-${st.icon}"/></svg>`;
 const itemIconId = (it) => (it.icon && SHOP_ICONS.includes(it.icon) ? it.icon : EMOJI_TO_ICON[it.emoji] || 'gift');
 const itemIcon = (it, cls = 'gi') => gi(itemIconId(it), cls);
+// 상점 분류 (분류가 없는 상품은 '기타')
+const ETC_CAT = '기타';
+const catOf = (it) => (it.category && String(it.category).trim()) || ETC_CAT;
+// 같은 상품인지 이름으로 비교 (띄어쓰기·이모지는 무시)
+const shopKey = (name) => String(name ?? '').replace(EMOJI_RE, '').replace(/\s+/g, '').toLowerCase();
+const realWon = (n) => `실제 ${fmt(n)}원`;
 // 화면에 보일 때만 이모지를 지움 (저장된 기록은 그대로)
 const EMOJI_RE = /(?:[\u{1F1E6}-\u{1F1FF}]|\p{Extended_Pictographic}|\uFE0F|\u200D)/gu;
 const noEmoji = (t) => String(t ?? '').replace(EMOJI_RE, '').replace(/\s{2,}/g, ' ').trim();
@@ -156,6 +162,7 @@ const state = {
   tab: 'home',
   selectedStock: null,
   stockFilter: 'all',
+  shopCat: 'all',
   stockSort: 'default',
   tipIdx: 0,
   editingItem: null,
@@ -220,7 +227,41 @@ function load() {
   } else {
     state.shop = JSON.parse(JSON.stringify(DEFAULT_SHOP));
   }
+  // 새 기본 상품은 이미 쓰던 기기에도 한 번만 합쳐 넣음 (학생·잔액·기존 상품은 그대로, 같은 이름은 건너뜀)
+  if (state.settings.shopSeed !== SHOP_SEED_VERSION) {
+    if (saved) mergeShopItems(DEFAULT_SHOP);
+    state.settings.shopSeed = SHOP_SEED_VERSION;
+  }
   Object.values(state.students).forEach(normalizeStudent);
+}
+
+// 상품 목록 합치기: 이름이 같은 상품은 건너뛰고, 새 상품만 뒤에 붙임. 추가한 개수를 돌려줌
+function mergeShopItems(items) {
+  const keys = new Set(state.shop.map((it) => shopKey(it.name)));
+  const ids = new Set(state.shop.map((it) => it.id));
+  let added = 0;
+  items.forEach((src) => {
+    const k = shopKey(src.name);
+    if (!k || keys.has(k)) return;
+    const it = JSON.parse(JSON.stringify(src));
+    if (!it.id || ids.has(it.id)) it.id = uid();
+    keys.add(k);
+    ids.add(it.id);
+    state.shop.push(it);
+    added++;
+  });
+  return added;
+}
+// 상점에 있는 분류 (정해 둔 순서 → 선생님이 만든 분류 → 기타)
+function shopCategories() {
+  const have = new Set(state.shop.map(catOf));
+  const cats = SHOP_CATEGORIES.filter((c) => have.has(c));
+  state.shop.forEach((it) => {
+    const c = catOf(it);
+    if (c !== ETC_CAT && !cats.includes(c)) cats.push(c);
+  });
+  if (have.has(ETC_CAT)) cats.push(ETC_CAT);
+  return cats;
 }
 
 // ---------- 데이터 지키기: 자동 백업 ----------
@@ -1040,11 +1081,33 @@ function renderShop() {
   renderProfileShop();
   $('#shop-my-cash').textContent = won(s.cash);
   const grid = $('#shop-list');
+  const cats = shopCategories();
+  const catBar = $('#shop-cats');
+  if (cats.length < 2) {
+    state.shopCat = 'all';
+    catBar.style.display = 'none';
+    catBar.innerHTML = '';
+  } else {
+    if (state.shopCat !== 'all' && !cats.includes(state.shopCat)) state.shopCat = 'all';
+    catBar.style.display = '';
+    catBar.innerHTML = [['all', '전체'], ...cats.map((c) => [c, c])]
+      .map(([k, l]) => `<button type="button" class="chip ${state.shopCat === k ? 'active' : ''}" data-shop-cat="${esc(k)}">${esc(l)}</button>`)
+      .join('');
+  }
   if (!state.shop.length) {
     grid.innerHTML = `<div class="card empty" style="grid-column:1/-1">${pandaSvg('')}아직 상점에 물건이 없어요.</div>`;
   } else {
-    grid.innerHTML = state.shop
-      .map((it) => {
+    const groups = cats.length < 2 ? [[null, state.shop]] : (state.shopCat === 'all' ? cats : [state.shopCat]).map((c) => [c, state.shop.filter((it) => catOf(it) === c)]);
+    const showTitle = cats.length >= 2 && state.shopCat === 'all';
+    grid.innerHTML = groups
+      .filter(([, list]) => list.length)
+      .map(([c, list]) => (showTitle ? `<div class="shop-cat-title">${esc(c)} <small>${list.length}개</small></div>` : '') + list.map(shopCard).join(''))
+      .join('');
+  }
+  renderBag(s);
+}
+function shopCard(it) {
+  const s = me();
         const sold = it.stock === 0;
         const poor = s.cash < it.price;
         return `
@@ -1056,9 +1119,8 @@ function renderShop() {
           <div class="shop-price">${won(it.price)}</div>
           <button type="button" class="btn btn-pink" data-buy="${esc(it.id)}" ${sold ? 'disabled' : ''}>${sold ? '다 팔렸어요' : poor ? `${won(it.price - s.cash)} 부족` : '살래요!'}</button>
         </div>`;
-      })
-      .join('');
-  }
+}
+function renderBag(s) {
   const items = s.items.slice().sort((a, b) => (a.used === b.used ? b.at - a.at : a.used ? 1 : -1));
   $('#bag-list').innerHTML = items.length
     ? items
@@ -1085,7 +1147,7 @@ function buyItem(id) {
       if (s.cash < it.price || it.stock === 0) return;
       s.cash -= it.price;
       if (it.stock > 0) it.stock -= 1;
-      s.items.push({ id: uid(), itemId: it.id, icon: itemIconId(it), name: it.name, price: it.price, month: state.gameMonth, at: Date.now(), used: false });
+      s.items.push({ id: uid(), itemId: it.id, icon: itemIconId(it), name: it.name, price: it.price, ...(it.realPrice > 0 ? { realPrice: it.realPrice } : {}), month: state.gameMonth, at: Date.now(), used: false });
       addLog(s, `${esc(it.name)} 구매 (-${it.price}원)`);
       save();
       renderShop();
@@ -1266,21 +1328,26 @@ function renderAdmin() {
   // 상점 관리
   $('#admin-avatar-price').value = state.settings.avatarPrice;
   $('#admin-stock-limit').value = String(state.settings.stockLimit || DEFAULT_STOCK_LIMIT);
-  $('#admin-shop').innerHTML = state.shop.length
-    ? state.shop
-        .map(
-          (it) => `
+  const adminCats = shopCategories();
+  const adminRow = (it) => `
       <div class="admin-shop-item">
         <div class="em">${itemIcon(it)}</div>
-        <div class="info"><b>${esc(noEmoji(it.name))}</b><div class="pf-details">${won(it.price)} · ${it.stock < 0 ? '무제한' : `남은 수량 ${it.stock}개`}</div></div>
+        <div class="info"><b>${esc(noEmoji(it.name))}</b><div class="pf-details">${won(it.price)}${it.realPrice > 0 ? ` · <span class="real-price">${realWon(it.realPrice)}</span>` : ''} · ${it.stock < 0 ? '무제한' : `남은 수량 ${it.stock}개`}</div></div>
         <div class="row-btns">
           <button type="button" class="mini-btn gray" data-edit-item="${esc(it.id)}">수정</button>
           <button type="button" class="mini-btn red" data-del-item="${esc(it.id)}">삭제</button>
         </div>
-      </div>`,
-        )
-        .join('')
-    : '<div class="empty">상품이 없어요. "+ 새 상품"으로 추가해 주세요.</div>';
+      </div>`;
+  $('#admin-shop').innerHTML = !state.shop.length
+    ? '<div class="empty">상품이 없어요. "+ 새 상품"으로 추가해 주세요.</div>'
+    : adminCats.length < 2
+      ? state.shop.map(adminRow).join('')
+      : adminCats
+          .map((c) => {
+            const list = state.shop.filter((it) => catOf(it) === c);
+            return `<div class="admin-cat-title">${esc(c)} (${list.length})</div>` + list.map(adminRow).join('');
+          })
+          .join('');
 
   renderBackups();
 
@@ -1297,7 +1364,7 @@ function renderAdmin() {
           ({ nick, it }) => `
       <div class="admin-shop-item">
         <div class="em">${itemIcon(it)}</div>
-        <div class="info"><b>${esc(nick)}</b> · ${esc(noEmoji(it.name))}<div class="pf-details">${it.month}개월 차 구매</div></div>
+        <div class="info"><b>${esc(nick)}</b> · ${esc(noEmoji(it.name))}<div class="pf-details">${it.month}개월 차 구매${pendReal(it) > 0 ? ` · <span class="real-price">${realWon(pendReal(it))}</span>` : ''}</div></div>
         <div class="row-btns"><button type="button" class="mini-btn mint" data-done-nick="${esc(nick)}" data-done-id="${esc(it.id)}">사용 완료</button></div>
       </div>`,
         )
@@ -1328,6 +1395,7 @@ function restoreFromRaw(raw, label) {
   } catch (e) {
     return customAlert('백업 파일을 읽을 수 없어요.', '불러오기 실패', 'sad');
   }
+  if (d && typeof d === 'object' && !d.students && (parseShopJson(d) || []).length) return importShopRaw(raw);
   if (!d || typeof d !== 'object' || !d.students) return customAlert('진담은행 백업 파일이 아니에요.', '불러오기 실패', 'sad');
   customConfirm(
     `<b>${esc(label)}</b> 백업으로 되살릴까요?<br>학생 ${Object.keys(d.students).length}명 · ${d.gameMonth || 1}개월 차<br><span style="font-size:13px">지금 데이터는 '되살리기 전' 백업으로 먼저 보관돼요.</span>`,
@@ -1341,6 +1409,7 @@ function restoreFromRaw(raw, label) {
       }
       state.students = {};
       state.news = [];
+      delete state.settings.shopSeed; // 예전 백업이면 새 기본 상품을 다시 합쳐 넣음
       load();
       renderAdmin();
       customAlert('백업으로 되살렸어요!', '완료', 'happy');
@@ -1444,6 +1513,13 @@ function markItemUsed(nick, id) {
   toast('사용 완료로 바꿨어요');
 }
 
+// 학생이 산 물건의 실제 금액 (예전에 산 물건은 상점 상품에서 찾아봄)
+function pendReal(it) {
+  if (it.realPrice > 0) return it.realPrice;
+  const src = state.shop.find((x) => x.id === it.itemId);
+  return src && src.realPrice > 0 ? src.realPrice : 0;
+}
+
 // 상점 상품 편집
 function openItemModal(id) {
   const it = id ? state.shop.find((x) => x.id === id) : null;
@@ -1454,6 +1530,12 @@ function openItemModal(id) {
   $('#item-desc').value = it ? it.desc || '' : '';
   $('#item-price').value = it ? it.price : '';
   $('#item-stock').value = it && it.stock >= 0 ? it.stock : '';
+  $('#item-category').value = it && it.category ? it.category : '';
+  $('#item-real-price').value = it && it.realPrice > 0 ? it.realPrice : '';
+  $('#item-category-list').innerHTML = shopCategories()
+    .filter((c) => c !== ETC_CAT)
+    .map((c) => `<option value="${esc(c)}"></option>`)
+    .join('');
   renderEmojiPick();
   openModal('item-modal');
 }
@@ -1471,10 +1553,13 @@ function saveItem() {
   const stock = stockRaw === '' ? -1 : Math.max(0, parseInt(stockRaw, 10) || 0);
   if (!name) return customAlert('상품 이름을 써 주세요.', '앗!', 'sad');
   if (isNaN(price) || price <= 0) return customAlert('가격을 1원 이상으로 써 주세요.', '앗!', 'sad');
+  const category = $('#item-category').value.trim() || undefined;
+  const rp = parseInt($('#item-real-price').value, 10);
+  const realPrice = rp > 0 ? rp : undefined;
   if (state.editingItem) {
-    Object.assign(state.shop.find((x) => x.id === state.editingItem), { icon, name, desc, price, stock });
+    Object.assign(state.shop.find((x) => x.id === state.editingItem), { icon, name, desc, price, stock, category, realPrice });
   } else {
-    state.shop.push({ id: uid(), icon, name, desc, price, stock });
+    state.shop.push({ id: uid(), icon, name, desc, price, stock, category, realPrice });
   }
   save();
   closeModal('item-modal');
@@ -1493,6 +1578,61 @@ function deleteItem(id) {
     },
     '상품 삭제',
     'sad',
+  );
+}
+
+// 상품 JSON 가져오기 (items 목록이 든 파일 → 상점에 한 번에 등록)
+function parseShopJson(d) {
+  const arr = Array.isArray(d) ? d : d && Array.isArray(d.items) ? d.items : d && Array.isArray(d.shop) ? d.shop : null;
+  if (!arr) return null;
+  return arr
+    .map((x) => {
+      if (!x || typeof x !== 'object') return null;
+      const name = String(x.name ?? '').trim();
+      const price = parseInt(x.price, 10);
+      if (!name || !(price > 0)) return null;
+      const icon = SHOP_ICONS.includes(x.icon) ? x.icon : EMOJI_TO_ICON[x.icon] || EMOJI_TO_ICON[x.emoji] || 'gift';
+      const st = parseInt(x.stock, 10);
+      const o = { icon, name, desc: String(x.desc ?? '').trim(), price, stock: st >= 0 ? st : -1 };
+      if (x.category && String(x.category).trim()) o.category = String(x.category).trim();
+      const rp = parseInt(x.realPrice, 10);
+      if (rp > 0) o.realPrice = rp;
+      return o;
+    })
+    .filter(Boolean);
+}
+function importShopRaw(raw) {
+  let d;
+  try {
+    d = JSON.parse(raw);
+  } catch (e) {
+    return customAlert('JSON 파일을 읽을 수 없어요.', '가져오기 실패', 'sad');
+  }
+  const items = parseShopJson(d);
+  if (!items || !items.length)
+    return customAlert('가져올 상품이 없어요.<br><span style="font-size:13px">items 목록이 들어 있는 상품 JSON 파일인지 확인해 주세요.</span>', '가져오기 실패', 'sad');
+  const keys = new Set(state.shop.map((it) => shopKey(it.name)));
+  let fresh = 0;
+  items.forEach((it) => {
+    const k = shopKey(it.name);
+    if (!keys.has(k)) {
+      keys.add(k);
+      fresh++;
+    }
+  });
+  const skip = items.length - fresh;
+  if (!fresh) return customAlert(`상품 ${items.length}개가 모두 이미 상점에 있어요.`, '추가할 상품 없음', 'normal');
+  customConfirm(
+    `상품 <b>${fresh}개</b>를 상점에 추가할까요?${skip ? `<br><span style="font-size:13px">이름이 같은 ${skip}개는 이미 있어서 건너뛰어요.</span>` : ''}<br><span style="font-size:13px">학생·잔액·기존 상품은 그대로예요.</span>`,
+    () => {
+      makeBackup(`상품 가져오기 전 ${new Date().toLocaleString('ko-KR')}`);
+      const added = mergeShopItems(items);
+      save();
+      renderAdmin();
+      toast(`상품 ${added}개를 추가했어요!`);
+    },
+    '상품 가져오기',
+    'happy',
   );
 }
 
@@ -1716,6 +1856,10 @@ function bindEvents() {
       return;
     }
     if ((el = t.closest('[data-stock]'))) return openStockModal(el.dataset.stock);
+    if ((el = t.closest('[data-shop-cat]'))) {
+      state.shopCat = el.dataset.shopCat;
+      return renderShop();
+    }
     if ((el = t.closest('[data-buy]'))) return buyItem(el.dataset.buy);
     if ((el = t.closest('[data-use]'))) return useItem(el.dataset.use);
     if ((el = t.closest('[data-give]'))) return giveReward(el.dataset.give);
@@ -1805,6 +1949,15 @@ function bindEvents() {
     e.target.value = '';
   });
   $('#btn-add-item').addEventListener('click', () => openItemModal(null));
+  $('#btn-shop-import').addEventListener('click', () => $('#shop-import-file').click());
+  $('#shop-import-file').addEventListener('change', (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const r = new FileReader();
+    r.onload = () => importShopRaw(String(r.result));
+    r.readAsText(f);
+    e.target.value = '';
+  });
   $('#btn-save-item').addEventListener('click', saveItem);
   $('#admin-avatar-price').addEventListener('change', (e) => {
     const v = parseInt(e.target.value, 10);

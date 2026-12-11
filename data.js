@@ -209,14 +209,51 @@ const REGIONS = {
 
 // 4. 상점 기본 상품 (선생님 패널에서 추가·수정·삭제 가능)
 //    stock: -1 이면 무제한
+//    category: 상점 화면에서 묶어 보여줄 분류
+//    realPrice: 실제 금액 (선생님 화면에서만 보여요. 학생 화면에는 안 나와요)
+//    환율: 진담 1원 = 실제 20원 (실제 1,000원 = 진담 50원)
+const SHOP_CATEGORIES = ['특권 쿠폰', '편의점', '학용품·문구', '책', '간식·음료', '치킨·피자'];
+// 이미 쓰고 있는 기기에 아래 상품을 '한 번만' 합쳐 넣기 위한 표시 (상품 목록을 또 바꾸면 날짜를 바꿔 주세요)
+const SHOP_SEED_VERSION = '2026-12-11';
 const DEFAULT_SHOP = [
-  { id: 'candy', icon: 'candy', name: '사탕 1개', desc: '달콤한 사탕 하나!', price: 3, stock: -1 },
-  { id: 'sticker', icon: 'star', name: '칭찬 스티커', desc: '내 노트에 붙이는 반짝 스티커', price: 5, stock: -1 },
-  { id: 'seat', icon: 'chair', name: '자리 바꾸기 쿠폰', desc: '원하는 자리에 앉을 수 있어요', price: 10, stock: -1 },
-  { id: 'music', icon: 'music', name: '음악 선곡권', desc: '쉬는 시간 노래를 내가 골라요', price: 8, stock: -1 },
-  { id: 'hw', icon: 'books', name: '숙제 1회 면제권', desc: '숙제 한 번 쉬어 가기', price: 20, stock: -1 },
-  { id: 'game', icon: 'dice', name: '선생님과 게임 한 판', desc: '수업 끝나고 선생님과 대결!', price: 15, stock: -1 },
-  { id: 'leader', icon: 'crown', name: '하루 반장', desc: '오늘 수업의 반장이 되어요', price: 25, stock: 1 },
+  { id: 'js01', icon: 'bulb', name: '단어게임 힌트권', desc: '단어게임에서 힌트를 1번 받을 수 있어요', price: 10, stock: -1, category: '특권 쿠폰', realPrice: 0 },
+  { id: 'js02', icon: 'retry', name: '재도전 찬스', desc: '틀린 문제에 한 번 더 도전할 수 있어요', price: 10, stock: -1, category: '특권 쿠폰', realPrice: 0 },
+  { id: 'js03', icon: 'clock', name: '숙제 마감 하루 연장권', desc: '숙제 마감을 하루 늦출 수 있어요', price: 15, stock: -1, category: '특권 쿠폰', realPrice: 0 },
+  { id: 'js04', icon: 'store', name: 'GS25 상품권 1,000원', desc: '카카오톡 선물하기로 보내드려요', price: 50, stock: -1, category: '편의점', realPrice: 1000 },
+  { id: 'js05', icon: 'store', name: 'GS25 상품권 2,000원', desc: '카카오톡 선물하기로 보내드려요', price: 100, stock: -1, category: '편의점', realPrice: 2000 },
+  { id: 'js06', icon: 'store', name: 'GS25 상품권 3,000원', desc: '카카오톡 선물하기로 보내드려요', price: 150, stock: -1, category: '편의점', realPrice: 3000 },
+  { id: 'js07', icon: 'store', name: 'GS25 상품권 5,000원', desc: '카카오톡 선물하기로 보내드려요', price: 250, stock: -1, category: '편의점', realPrice: 5000 },
+  { id: 'js08', icon: 'store', name: 'CU 상품권 2,000원', desc: '카카오톡 선물하기로 보내드려요', price: 100, stock: -1, category: '편의점', realPrice: 2000 },
+  { id: 'js09', icon: 'store', name: 'CU 상품권 3,000원', desc: '카카오톡 선물하기로 보내드려요', price: 150, stock: -1, category: '편의점', realPrice: 3000 },
+  { id: 'js10', icon: 'store', name: 'CU 상품권 5,000원', desc: '카카오톡 선물하기로 보내드려요', price: 250, stock: -1, category: '편의점', realPrice: 5000 },
+  { id: 'js11', icon: 'store', name: '이마트24 상품권 1,000원', desc: '카카오톡 선물하기로 보내드려요', price: 50, stock: -1, category: '편의점', realPrice: 1000 },
+  { id: 'js12', icon: 'store', name: '이마트24 상품권 2,000원', desc: '카카오톡 선물하기로 보내드려요', price: 100, stock: -1, category: '편의점', realPrice: 2000 },
+  { id: 'js13', icon: 'store', name: '이마트24 상품권 3,000원', desc: '카카오톡 선물하기로 보내드려요', price: 150, stock: -1, category: '편의점', realPrice: 3000 },
+  { id: 'js14', icon: 'store', name: '이마트24 상품권 5,000원', desc: '카카오톡 선물하기로 보내드려요', price: 250, stock: -1, category: '편의점', realPrice: 5000 },
+  { id: 'js15', icon: 'store', name: '세븐일레븐 상품권 1,000원', desc: '카카오톡 선물하기로 보내드려요', price: 50, stock: -1, category: '편의점', realPrice: 1000 },
+  { id: 'js16', icon: 'store', name: '세븐일레븐 상품권 3,000원', desc: '카카오톡 선물하기로 보내드려요', price: 150, stock: -1, category: '편의점', realPrice: 3000 },
+  { id: 'js17', icon: 'store', name: '세븐일레븐 상품권 5,000원', desc: '카카오톡 선물하기로 보내드려요', price: 250, stock: -1, category: '편의점', realPrice: 5000 },
+  { id: 'js18', icon: 'pencil', name: '다이소 상품권 1,000원', desc: '학용품 사기 딱 좋아요', price: 50, stock: -1, category: '학용품·문구', realPrice: 1000 },
+  { id: 'js19', icon: 'pencil', name: '다이소 상품권 5,000원', desc: '학용품 사기 딱 좋아요', price: 250, stock: -1, category: '학용품·문구', realPrice: 5000 },
+  { id: 'js20', icon: 'palette', name: '아트박스 상품권 10,000원', desc: '예쁜 문구류를 골라 보세요', price: 500, stock: -1, category: '학용품·문구', realPrice: 10000 },
+  { id: 'js21', icon: 'lipstick', name: '올리브영 상품권 5,000원', desc: '카카오톡 선물하기로 보내드려요', price: 250, stock: -1, category: '학용품·문구', realPrice: 5000 },
+  { id: 'js22', icon: 'lipstick', name: '올리브영 상품권 10,000원', desc: '카카오톡 선물하기로 보내드려요', price: 500, stock: -1, category: '학용품·문구', realPrice: 10000 },
+  { id: 'js23', icon: 'books', name: '교보문고 상품권 10,000원', desc: '읽고 싶은 책을 골라 보세요', price: 500, stock: -1, category: '책', realPrice: 10000 },
+  { id: 'js24', icon: 'book', name: '도서문화상품권 1,000원', desc: '카카오톡 선물하기로 보내드려요', price: 50, stock: -1, category: '책', realPrice: 1000 },
+  { id: 'js25', icon: 'book', name: '도서문화상품권 3,000원', desc: '카카오톡 선물하기로 보내드려요', price: 150, stock: -1, category: '책', realPrice: 3000 },
+  { id: 'js26', icon: 'book', name: '도서문화상품권 5,000원', desc: '카카오톡 선물하기로 보내드려요', price: 250, stock: -1, category: '책', realPrice: 5000 },
+  { id: 'js27', icon: 'book', name: '도서문화상품권 10,000원', desc: '카카오톡 선물하기로 보내드려요', price: 500, stock: -1, category: '책', realPrice: 10000 },
+  { id: 'js28', icon: 'book', name: '도서문화상품권 20,000원', desc: '카카오톡 선물하기로 보내드려요', price: 1000, stock: -1, category: '책', realPrice: 20000 },
+  { id: 'js29', icon: 'icecream', name: '배스킨라빈스 싱글레귤러', desc: '좋아하는 맛 한 컵!', price: 200, stock: -1, category: '간식·음료', realPrice: 3900 },
+  { id: 'js30', icon: 'bubbletea', name: '공차 밀크티+펄', desc: '쫀득한 펄이 들어간 밀크티', price: 250, stock: -1, category: '간식·음료', realPrice: 5000 },
+  { id: 'js31', icon: 'pizza', name: '피자마루 피자', desc: '큰 목표! 친구와 돈을 합쳐도 좋아요', price: 650, stock: -1, category: '치킨·피자', realPrice: 12900 },
+  { id: 'js32', icon: 'chicken', name: 'BBQ 황금올리브 반마리+콜라 1.25L', desc: '큰 목표! 친구와 돈을 합쳐도 좋아요', price: 750, stock: -1, category: '치킨·피자', realPrice: 15000 },
+  { id: 'js33', icon: 'pizza', name: '피자마루 바베큐치킨 피자 바이트', desc: '큰 목표! 친구와 돈을 합쳐도 좋아요', price: 800, stock: -1, category: '치킨·피자', realPrice: 15900 },
+  { id: 'js34', icon: 'chicken', name: '호식이두마리치킨 후라이드+500ml', desc: '큰 목표! 친구와 돈을 합쳐도 좋아요', price: 850, stock: -1, category: '치킨·피자', realPrice: 17000 },
+  { id: 'js35', icon: 'chicken', name: '맘스터치 후라이드치킨 한마리', desc: '큰 목표! 친구와 돈을 합쳐도 좋아요', price: 900, stock: -1, category: '치킨·피자', realPrice: 17900 },
+  { id: 'js36', icon: 'chicken', name: 'BBQ 황금올리브 반마리+소떡+콜라 1.25L', desc: '큰 목표! 친구와 돈을 합쳐도 좋아요', price: 900, stock: -1, category: '치킨·피자', realPrice: 18000 },
+  { id: 'js37', icon: 'chicken', name: '교촌치킨 간장+레드', desc: '큰 목표! 친구와 돈을 합쳐도 좋아요', price: 1000, stock: -1, category: '치킨·피자', realPrice: 20000 },
+  { id: 'js38', icon: 'chicken', name: '60계 크크크치킨&치즈볼&콜라 1.25L', desc: '최고 목표! 친구와 돈을 합쳐도 좋아요', price: 1420, stock: -1, category: '치킨·피자', realPrice: 28400 },
 ];
 
 // 5. 팬더 행원의 경제 꿀팁 (홈 화면 말풍선)
@@ -254,11 +291,17 @@ const CHARACTERS = [
 const DEFAULT_AVATAR_PRICE = 10;
 
 // 7. 예전 데이터 속 이모지 → 새 그림 (데이터는 바꾸지 않고 화면에서만 바꿔 보여줌)
-const SHOP_ICONS = ['candy', 'lollipop', 'choco', 'cookie', 'star', 'pencil', 'notebook', 'chair', 'music', 'books', 'dice', 'crown', 'gift', 'teddy', 'ticket', 'medal'];
+const SHOP_ICONS = [
+  'candy', 'lollipop', 'choco', 'cookie', 'star', 'pencil', 'notebook', 'chair', 'music', 'books', 'dice', 'crown', 'gift', 'teddy', 'ticket', 'medal',
+  'bulb', 'retry', 'clock', 'store', 'palette', 'lipstick', 'book', 'icecream', 'bubbletea', 'pizza', 'chicken',
+];
 const EMOJI_TO_ICON = {
   '🍬': 'candy', '🍭': 'lollipop', '🍫': 'choco', '🍪': 'cookie', '⭐': 'star', '✏️': 'pencil', '✏': 'pencil',
   '📒': 'notebook', '💺': 'chair', '🎵': 'music', '📚': 'books', '🎲': 'dice', '👑': 'crown', '🎁': 'gift',
   '🧸': 'teddy', '🎟️': 'ticket', '🎟': 'ticket', '🏅': 'medal',
+  '💡': 'bulb', '🔁': 'retry', '🔄': 'retry', '⏰': 'clock', '⏱️': 'clock', '🏪': 'store', '🎨': 'palette', '💄': 'lipstick',
+  '📖': 'book', '📕': 'book', '📗': 'book', '📘': 'book', '🍦': 'icecream', '🍨': 'icecream', '🧋': 'bubbletea', '🥤': 'bubbletea',
+  '🍕': 'pizza', '🍗': 'chicken', '🍖': 'chicken', '🛒': 'store', '🎮': 'dice',
 };
 const EMOJI_TO_CHARACTER = {
   '🐶': 'dog', '🐱': 'cat', '🐰': 'rabbit', '🐻': 'bear', '🐼': 'panda', '🐯': 'tiger', '🦁': 'lion', '🐸': 'frog',
